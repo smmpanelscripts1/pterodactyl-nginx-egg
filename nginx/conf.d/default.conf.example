@@ -11,6 +11,9 @@ server {
     real_ip_header CF-Connecting-IP;
     real_ip_recursive on;
 
+    # Prime Panel branded error pages
+    include /home/container/nginx/snippets/prm-errors.conf;
+
     root /home/container/www;
     index index.html index.htm index.php;
     charset utf-8;

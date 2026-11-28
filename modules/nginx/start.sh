@@ -83,6 +83,41 @@ else
   fi
 fi
 
+# Prime Panel error pages: enable on existing installs when assets are present
+ensure_prm_errors() {
+  local snip="${NGINX_PREFIX}/nginx/snippets/prm-errors.conf"
+  local page="${NGINX_PREFIX}/nginx/errors/unavailable.html"
+  local conf
+  [[ -f "$snip" && -f "$page" ]] || return 0
+
+  if [[ -f "$NGINX_CONF" ]] && grep -qsE '^[[:space:]]*#[[:space:]]*server_tokens off;' "$NGINX_CONF"; then
+    sed -i 's/^[[:space:]]*#[[:space:]]*server_tokens off;/	server_tokens off;/' "$NGINX_CONF" || true
+  fi
+
+  shopt -s nullglob
+  for conf in "${NGINX_PREFIX}/nginx/conf.d/"*.conf; do
+    [[ -f "$conf" ]] || continue
+    grep -qs 'server {' "$conf" || continue
+    grep -qs 'prm-errors.conf' "$conf" && continue
+    awk '
+      { lines[NR]=$0 }
+      END {
+        last=0
+        for (i=NR; i>=1; i--) {
+          if (lines[i] ~ /^[[:space:]]*}[[:space:]]*$/) { last=i; break }
+        }
+        for (i=1; i<=NR; i++) {
+          if (i==last) print "    include /home/container/nginx/snippets/prm-errors.conf;"
+          print lines[i]
+        }
+      }
+    ' "$conf" > "${conf}.prm-tmp" && mv "${conf}.prm-tmp" "$conf"
+    echo -e "${GREEN}[Startup] Enabled Prime Panel error pages in $(basename "$conf")${NC}"
+  done
+  shopt -u nullglob
+}
+ensure_prm_errors
+
 # Success message
 echo -e "${GREEN}[Startup] Services successfully launched!${NC}"
 
