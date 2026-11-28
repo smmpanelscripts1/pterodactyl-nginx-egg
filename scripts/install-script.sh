@@ -143,10 +143,10 @@ if [ "${WORDPRESS}" == "true" ] || [ "${WORDPRESS}" == "1" ]; then
     elif [ -z "${GIT_ADDRESS}" ]; then
         if [ "${PHP_STATUS}" == "false" ] || [ "${PHP_STATUS}" == "0" ]; then
             # Create a simple static page if PHP is disabled
-            echo "<!DOCTYPE html><html><head><title>It works!</title></head><body><h1>It works!</h1><p>Nginx is serving static files (PHP disabled).</p></body></html>" > "www/index.html"
+            echo "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta name=\"robots\" content=\"noindex\"><title>Ready</title></head><body><p>Ready.</p></body></html>" > "www/index.html"
         else
-            # Create a simple PHP info page if WordPress is not installed
-            echo "<?php phpinfo(); ?>" > "www/index.php"
+            # Minimal landing page — never ship phpinfo() (fingerprints the whole stack)
+            echo "<?php header('Content-Type: text/html; charset=UTF-8'); echo '<!DOCTYPE html><html><head><meta name=\"robots\" content=\"noindex\"><title>Ready</title></head><body><p>Ready.</p></body></html>';" > "www/index.php"
         fi
 fi
 

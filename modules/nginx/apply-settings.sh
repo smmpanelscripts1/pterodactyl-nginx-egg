@@ -91,7 +91,7 @@ apply_php_mode_limits() {
   post_size="$(size_or "${PHP_POST_MAX_SIZE:-128M}" "128M")"
   upload_size="$(size_or "${PHP_UPLOAD_MAX_FILESIZE:-128M}" "128M")"
   if [[ -f "$PHP_MODE_CONF" ]]; then
-    sed -i -E "s|fastcgi_param PHP_VALUE .*|fastcgi_param PHP_VALUE \"upload_max_filesize = ${upload_size} \\n post_max_size=${post_size}\";|" "$PHP_MODE_CONF"
+    sed -i -E "s|fastcgi_param PHP_VALUE .*|fastcgi_param PHP_VALUE \"upload_max_filesize = ${upload_size} \\n post_max_size=${post_size} \\n expose_php=Off\";|" "$PHP_MODE_CONF"
   fi
 }
 

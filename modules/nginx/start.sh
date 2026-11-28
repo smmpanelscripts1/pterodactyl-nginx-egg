@@ -83,23 +83,35 @@ else
   fi
 fi
 
-# Prime Panel error pages: enable on existing installs when assets are present
-ensure_prm_errors() {
-  local snip="${NGINX_PREFIX}/nginx/snippets/prm-errors.conf"
+# Prime Panel error pages + harden: enable on existing installs when snippets exist
+ensure_prm_privacy() {
+  local err_snip="${NGINX_PREFIX}/nginx/snippets/prm-errors.conf"
+  local hard_snip="${NGINX_PREFIX}/nginx/snippets/prm-harden.conf"
   local page="${NGINX_PREFIX}/nginx/errors/unavailable.html"
   local conf
-  [[ -f "$snip" && -f "$page" ]] || return 0
+  local inject=""
 
   if [[ -f "$NGINX_CONF" ]] && grep -qsE '^[[:space:]]*#[[:space:]]*server_tokens off;' "$NGINX_CONF"; then
     sed -i 's/^[[:space:]]*#[[:space:]]*server_tokens off;/	server_tokens off;/' "$NGINX_CONF" || true
   fi
 
+  [[ -f "$err_snip" && -f "$page" ]] && inject+="    include /home/container/nginx/snippets/prm-errors.conf;\n"
+  [[ -f "$hard_snip" ]] && inject+="    include /home/container/nginx/snippets/prm-harden.conf;\n"
+  [[ -n "$inject" ]] || return 0
+
   shopt -s nullglob
   for conf in "${NGINX_PREFIX}/nginx/conf.d/"*.conf; do
     [[ -f "$conf" ]] || continue
     grep -qs 'server {' "$conf" || continue
-    grep -qs 'prm-errors.conf' "$conf" && continue
-    awk '
+    local need=""
+    if [[ -f "$err_snip" && -f "$page" ]] && ! grep -qs 'prm-errors.conf' "$conf"; then
+      need+="    include /home/container/nginx/snippets/prm-errors.conf;\n"
+    fi
+    if [[ -f "$hard_snip" ]] && ! grep -qs 'prm-harden.conf' "$conf"; then
+      need+="    include /home/container/nginx/snippets/prm-harden.conf;\n"
+    fi
+    [[ -n "$need" ]] || continue
+    awk -v need="$need" '
       { lines[NR]=$0 }
       END {
         last=0
@@ -107,16 +119,16 @@ ensure_prm_errors() {
           if (lines[i] ~ /^[[:space:]]*}[[:space:]]*$/) { last=i; break }
         }
         for (i=1; i<=NR; i++) {
-          if (i==last) print "    include /home/container/nginx/snippets/prm-errors.conf;"
+          if (i==last) printf "%s", need
           print lines[i]
         }
       }
     ' "$conf" > "${conf}.prm-tmp" && mv "${conf}.prm-tmp" "$conf"
-    echo -e "${GREEN}[Startup] Enabled Prime Panel error pages in $(basename "$conf")${NC}"
+    echo -e "${GREEN}[Startup] Enabled Prime Panel privacy snippets in $(basename "$conf")${NC}"
   done
   shopt -u nullglob
 }
-ensure_prm_errors
+ensure_prm_privacy
 
 # Success message
 echo -e "${GREEN}[Startup] Services successfully launched!${NC}"
