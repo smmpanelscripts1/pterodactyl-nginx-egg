@@ -65,4 +65,9 @@ server {
     location ~ /\.(bak|config|sql|fla|psd|ini|log|sh|inc|swp|dist)$ {
         deny all;
     }
+
+    # Backup / temp artifacts anywhere in the web root (config.bak, wp-config.php.bak, …)
+    location ~* \.(bak|backup|old|orig|save|swp|sql|dist|tmp|temp)$ {
+        deny all;
+    }
 }
