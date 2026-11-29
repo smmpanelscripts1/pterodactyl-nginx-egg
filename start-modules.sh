@@ -88,6 +88,57 @@ else
   rm -rf "$PHP_CONF_ACTIVE"
 fi
 
+# 0b) ionCube Loader (encrypted PHP apps: SMM/Laravel panels)
+# Lives entirely under /home/container/php so the read-only image stays untouched.
+IONCUBE_STATUS="${IONCUBE_STATUS:-0}"
+if is_enabled "$IONCUBE_STATUS"; then
+  header "Provisioning ionCube Loader"
+  mkdir -p "$PHP_CONF_USER" "${PWD}/php"
+  so_path="${PWD}/php/ioncube_loader_lin_${PHP_VERSION}.so"
+  ini_path="${PHP_CONF_USER}/00-ioncube.ini"
+  if [[ ! -f "$so_path" ]]; then
+    echo -e "${WHITE}[ionCube] Downloading loader for PHP ${PHP_VERSION}...${NC}"
+    tmp_ic="/tmp/ioncube-$$"
+    mkdir -p "$tmp_ic"
+    if curl -fsSL -o "$tmp_ic/ioncube.tar.gz" https://downloads.ioncube.com/loader_downloads/ioncube_loaders_lin_x86-64.tar.gz \
+      && tar -xzf "$tmp_ic/ioncube.tar.gz" -C "$tmp_ic" \
+      && [[ -f "$tmp_ic/ioncube/ioncube_loader_lin_${PHP_VERSION}.so" ]]; then
+      cp -f "$tmp_ic/ioncube/ioncube_loader_lin_${PHP_VERSION}.so" "$so_path"
+      echo -e "${GREEN}[ionCube] Loader installed: ${so_path}${NC}"
+    else
+      echo -e "${RED}[ionCube] ERROR: could not fetch loader for PHP ${PHP_VERSION}${NC}"
+    fi
+    rm -rf "$tmp_ic"
+  else
+    echo -e "${WHITE}[ionCube] Using existing loader: ${so_path}${NC}"
+  fi
+  if [[ -f "$so_path" ]]; then
+    cat > "$ini_path" <<EOF
+zend_extension=${so_path}
+; ionCube overrides zend_execute_ex — JIT must stay off
+opcache.jit=disable
+opcache.jit_buffer_size=0
+EOF
+    # Rebuild active scan dir so the new ini is linked even when PHP_DISABLED_EXTENSIONS was empty
+    if [[ ! -d "$PHP_CONF_ACTIVE" ]]; then
+      mkdir -p "$PHP_CONF_ACTIVE"
+      for ini in "$PHP_CONF_SOURCE"/fpm/conf.d/*.ini "$PHP_CONF_SOURCE"/cli/conf.d/*.ini; do
+        name=$(basename "$ini")
+        [[ -e "$PHP_CONF_ACTIVE/$name" ]] && continue
+        ext="${name#*-}"; ext="${ext%.ini}"; ext="${ext,,}"
+        if [[ " ${disabled_list} " == *" ${ext} "* ]]; then
+          continue
+        fi
+        ln -s "$ini" "$PHP_CONF_ACTIVE/$name"
+      done
+    fi
+    rm -f "$PHP_CONF_ACTIVE/$(basename "$ini_path")"
+    cp "$ini_path" "$PHP_CONF_ACTIVE/"
+    export PHP_INI_SCAN_DIR="$PHP_CONF_ACTIVE"
+    echo -e "${GREEN}[ionCube] Enabled via ${ini_path}${NC}"
+  fi
+fi
+
 # 1) Run logcleaner second if enabled
 LOGCLEANER_STATUS="${LOGCLEANER_STATUS:-false}"
 if is_enabled "$LOGCLEANER_STATUS"; then
