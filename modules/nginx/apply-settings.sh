@@ -90,9 +90,25 @@ apply_php_mode_limits() {
   local post_size upload_size
   post_size="$(size_or "${PHP_POST_MAX_SIZE:-128M}" "128M")"
   upload_size="$(size_or "${PHP_UPLOAD_MAX_FILESIZE:-128M}" "128M")"
-  if [[ -f "$PHP_MODE_CONF" ]]; then
-    sed -i -E "s|fastcgi_param PHP_VALUE .*|fastcgi_param PHP_VALUE \"upload_max_filesize = ${upload_size} \\n post_max_size=${post_size} \\n expose_php=Off\";|" "$PHP_MODE_CONF"
-  fi
+  [[ -f "$PHP_MODE_CONF" ]] || return 0
+  # GNU sed treats \n in the replacement as a real newline, which makes nginx
+  # read "post_max_size=..." as its own directive. awk writes a literal \n.
+  awk -v upload="$upload_size" -v post="$post_size" '
+    function emit() {
+      print "    fastcgi_param PHP_VALUE \"upload_max_filesize = " upload " \\n post_max_size=" post " \\n expose_php=Off\";"
+    }
+    /^[[:space:]]*fastcgi_param[[:space:]]+PHP_VALUE[[:space:]]/ {
+      skipping = 1
+      if ($0 ~ /;[[:space:]]*$/) { emit(); skipping = 0 }
+      next
+    }
+    skipping {
+      if ($0 ~ /;[[:space:]]*$/) { emit(); skipping = 0 }
+      next
+    }
+    { print }
+  ' "$PHP_MODE_CONF" > "${PHP_MODE_CONF}.tmp"
+  mv "${PHP_MODE_CONF}.tmp" "$PHP_MODE_CONF"
 }
 
 case "${1:-base}" in
